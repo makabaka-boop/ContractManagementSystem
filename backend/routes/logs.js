@@ -4,16 +4,23 @@ const { authenticateToken, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
 
-router.get('/', authenticateToken, requireRole(['admin']), (req, res) => {
-  const { page = 1, pageSize = 10, user_id, action, target_type, startDate, endDate } = req.query;
+router.get('/', authenticateToken, (req, res) => {
+  const { page = 1, pageSize = 10, user_id, userId, action, target_type, startDate, endDate } = req.query;
   const offset = (page - 1) * pageSize;
   
   let query = 'SELECT * FROM operation_logs WHERE 1=1';
   const params = [];
   
-  if (user_id) {
+  const targetUserId = user_id || userId;
+  if (targetUserId) {
+    if (req.user.role !== 'admin' && parseInt(targetUserId) !== req.user.id) {
+      return res.status(403).json({ error: '无权查看其他用户的操作日志' });
+    }
     query += ' AND user_id = ?';
-    params.push(user_id);
+    params.push(targetUserId);
+  } else if (req.user.role !== 'admin') {
+    query += ' AND user_id = ?';
+    params.push(req.user.id);
   }
   
   if (action) {

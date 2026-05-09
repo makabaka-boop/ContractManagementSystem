@@ -1,6 +1,9 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '@/router'
+import { useUserStore } from '@/store'
+
+let isRedirecting = false
 
 const api = axios.create({
   baseURL: '/api',
@@ -29,13 +32,39 @@ api.interceptors.response.use(
   },
   (error) => {
     if (error.response) {
-      switch (error.response.status) {
-        case 401:
+      const status = error.response.status
+      const errorMsg = error.response.data?.error || ''
+      
+      const isTokenError = status === 401 || 
+        (status === 403 && (errorMsg.includes('令牌') || errorMsg.includes('token') || errorMsg.includes('过期')))
+      
+      if (isTokenError) {
+        if (isRedirecting) {
+          return Promise.reject(error)
+        }
+        isRedirecting = true
+        try {
+          const userStore = useUserStore()
+          userStore.logout()
+        } catch (e) {
           localStorage.removeItem('token')
           localStorage.removeItem('user')
-          ElMessage.error('登录已过期，请重新登录')
-          router.push('/login')
-          break
+        }
+        ElMessage.error('登录已过期，请重新登录')
+        if (router.currentRoute.value.name !== 'Login') {
+          const redirect = router.currentRoute.value.fullPath
+          router.replace({ name: 'Login', query: redirect !== '/' ? { redirect } : undefined }).then(() => {
+            isRedirecting = false
+          }).catch(() => {
+            isRedirecting = false
+          })
+        } else {
+          isRedirecting = false
+        }
+        return Promise.reject(error)
+      }
+      
+      switch (status) {
         case 403:
           ElMessage.error('权限不足')
           break
@@ -43,10 +72,10 @@ api.interceptors.response.use(
           ElMessage.error('请求的资源不存在')
           break
         case 500:
-          ElMessage.error('服务器内部错误')
+          ElMessage.error(errorMsg || '服务器内部错误')
           break
         default:
-          ElMessage.error(error.response.data?.error || '请求失败')
+          ElMessage.error(errorMsg || '请求失败')
       }
     } else {
       ElMessage.error('网络连接失败')

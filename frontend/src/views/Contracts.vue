@@ -79,9 +79,12 @@
       </div>
 
       <el-table
+        ref="tableRef"
         :data="contractList"
         v-loading="loading"
         style="width: 100%"
+        row-key="id"
+        :row-selection="{ reserveSelection: false }"
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="55" />
@@ -179,7 +182,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as XLSX from 'xlsx'
@@ -192,9 +195,10 @@ const userStore = useUserStore()
 
 const loading = ref(false)
 const contractList = ref([])
-const selectedIds = ref([])
+const selection = ref([])
 const selectAll = ref(false)
 const dateRange = ref([])
+const tableRef = ref(null)
 
 const searchForm = reactive({
   keyword: '',
@@ -224,6 +228,8 @@ const statusOptions = {
   archived: { label: '已归档', type: 'primary' }
 }
 
+const selectedIds = computed(() => selection.value.map(item => item.id))
+
 const getTypeLabel = (type) => typeOptions[type] || type || '-'
 const getStatusLabel = (status) => statusOptions[status]?.label || status
 const getStatusType = (status) => statusOptions[status]?.type || 'info'
@@ -247,20 +253,27 @@ const goToEdit = (id) => {
   router.push(`/contracts/edit/${id}`)
 }
 
-const handleSelectionChange = (selection) => {
-  selectedIds.value = selection.map(item => item.id)
+const handleSelectionChange = (val) => {
+  selection.value = val
+  selectAll.value = val.length === contractList.value.length && contractList.value.length > 0
 }
 
 const handleSelectAll = (val) => {
-  if (val) {
-    selectedIds.value = contractList.value.map(item => item.id)
+  if (tableRef.value) {
+    tableRef.value.toggleAllSelection(val)
   } else {
-    selectedIds.value = []
+    if (val) {
+      selection.value = [...contractList.value]
+    } else {
+      selection.value = []
+    }
   }
 }
 
 const fetchContracts = async () => {
   loading.value = true
+  selection.value = []
+  selectAll.value = false
   try {
     const params = {
       page: pagination.page,
