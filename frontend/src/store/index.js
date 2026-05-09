@@ -23,11 +23,16 @@ export const useUserStore = defineStore('user', () => {
     return result
   }
 
-  async function logout() {
+  function clearAuth() {
     token.value = ''
     user.value = null
+    unreadReminderCount.value = 0
     localStorage.removeItem('token')
     localStorage.removeItem('user')
+  }
+
+  async function logout() {
+    clearAuth()
   }
 
   async function fetchUnreadCount() {
@@ -55,6 +60,7 @@ export const useUserStore = defineStore('user', () => {
     userName,
     login,
     logout,
+    clearAuth,
     fetchUnreadCount,
     updateUser
   }
