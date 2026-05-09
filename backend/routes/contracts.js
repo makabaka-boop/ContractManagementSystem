@@ -1,7 +1,7 @@
 const express = require('express');
 const moment = require('moment');
 const db = require('../database/db');
-const { authenticateToken, logOperation } = require('../middleware/auth');
+const { authenticateToken, requireRole, logOperation } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -299,66 +299,72 @@ router.post('/:id/submit', authenticateToken, logOperation('submit', 'contract')
         return meetsMin && meetsMax;
       });
       
-      if (applicableFlows.length === 0) {
+      db.run('DELETE FROM approval_records WHERE contract_id = ?', [id], (err) => {
+        if (err) {
+          console.error('清理旧审批记录失败:', err);
+        }
+        
+        if (applicableFlows.length === 0) {
+          db.run(`
+            UPDATE contracts SET status = ?, current_approval_level = 0, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `, ['approved', id], (err) => {
+            if (err) {
+              return res.status(500).json({ error: err.message });
+            }
+            res.json({ message: '合同自动通过（无需审批）', status: 'approved' });
+          });
+          return;
+        }
+        
+        const firstFlow = applicableFlows[0];
+        
         db.run(`
-          UPDATE contracts SET status = ?, current_approval_level = 0, updated_at = CURRENT_TIMESTAMP
+          UPDATE contracts SET status = ?, current_approval_level = ?, updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
-        `, ['approved', id], (err) => {
+        `, ['pending', firstFlow.level, id], (err) => {
           if (err) {
             return res.status(500).json({ error: err.message });
           }
-          res.json({ message: '合同自动通过（无需审批）', status: 'approved' });
-        });
-        return;
-      }
-      
-      const firstFlow = applicableFlows[0];
-      
-      db.run(`
-        UPDATE contracts SET status = ?, current_approval_level = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `, ['pending', firstFlow.level, id], (err) => {
-        if (err) {
-          return res.status(500).json({ error: err.message });
-        }
-        
-        db.get('SELECT MAX(id) as max_id FROM contract_versions WHERE contract_id = ?', [id], (err, versionRow) => {
-          if (err) {
-            console.error('获取版本ID失败:', err);
-          }
           
-          let approverQuery = 'SELECT id, name FROM users WHERE role = ?';
-          let approverParams = [firstFlow.approver_role];
-          
-          if (firstFlow.approver_id) {
-            approverQuery = 'SELECT id, name FROM users WHERE id = ?';
-            approverParams = [firstFlow.approver_id];
-          }
-          
-          db.all(approverQuery, approverParams, (err, approvers) => {
+          db.get('SELECT MAX(id) as max_id FROM contract_versions WHERE contract_id = ?', [id], (err, versionRow) => {
             if (err) {
-              console.error('获取审批人失败:', err);
-            } else {
-              approvers.forEach(approver => {
-                db.run(`
-                  INSERT INTO approval_records (
-                    contract_id, contract_version_id, approval_level, 
-                    approver_id, approver_name, status
-                  ) VALUES (?, ?, ?, ?, ?, ?)
-                `, [
-                  id, versionRow?.max_id || null, firstFlow.level,
-                  approver.id, approver.name, 'pending'
-                ], (err) => {
-                  if (err) {
-                    console.error('创建审批记录失败:', err);
-                  }
-                });
-              });
+              console.error('获取版本ID失败:', err);
             }
+            
+            let approverQuery = 'SELECT id, name FROM users WHERE role = ?';
+            let approverParams = [firstFlow.approver_role];
+            
+            if (firstFlow.approver_id) {
+              approverQuery = 'SELECT id, name FROM users WHERE id = ?';
+              approverParams = [firstFlow.approver_id];
+            }
+            
+            db.all(approverQuery, approverParams, (err, approvers) => {
+              if (err) {
+                console.error('获取审批人失败:', err);
+              } else {
+                approvers.forEach(approver => {
+                  db.run(`
+                    INSERT INTO approval_records (
+                      contract_id, contract_version_id, approval_level, 
+                      approver_id, approver_name, status
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                  `, [
+                    id, versionRow?.max_id || null, firstFlow.level,
+                    approver.id, approver.name, 'pending'
+                  ], (err) => {
+                    if (err) {
+                      console.error('创建审批记录失败:', err);
+                    }
+                  });
+                });
+              }
+            });
           });
+          
+          res.json({ message: '合同已提交审批', status: 'pending' });
         });
-        
-        res.json({ message: '合同已提交审批', status: 'pending' });
       });
     });
   });
@@ -445,19 +451,5 @@ router.get('/export/data', authenticateToken, (req, res) => {
     res.json(rows);
   });
 });
-
-function requireRole(roles) {
-  return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({ error: '未授权访问' });
-    }
-    
-    if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ error: '权限不足' });
-    }
-    
-    next();
-  };
-}
 
 module.exports = router;

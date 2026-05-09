@@ -100,6 +100,21 @@ router.beforeEach((to, from, next) => {
   
   const userStore = useUserStore()
   
+  const hasToken = !!localStorage.getItem('token')
+  if (!hasToken && userStore.isLoggedIn) {
+    userStore.logout()
+  } else if (hasToken && !userStore.isLoggedIn) {
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || 'null')
+      if (user) {
+        userStore.token = localStorage.getItem('token') || ''
+        userStore.user = user
+      }
+    } catch (e) {
+      userStore.logout()
+    }
+  }
+  
   if (to.meta.requiresAuth && !userStore.isLoggedIn) {
     next({ name: 'Login', query: { redirect: to.fullPath } })
     return
