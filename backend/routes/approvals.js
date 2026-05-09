@@ -248,7 +248,7 @@ router.post('/:id/reject', authenticateToken, logOperation('reject', 'approval')
   }
   
   db.get(`
-    SELECT ar.*, c.contract_id
+    SELECT ar.*, c.id as contract_table_id
     FROM approval_records ar
     LEFT JOIN contracts c ON ar.contract_id = c.id
     WHERE ar.id = ?
@@ -283,7 +283,7 @@ router.post('/:id/reject', authenticateToken, logOperation('reject', 'approval')
       db.run(`
         UPDATE contracts SET status = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `, ['rejected', approval.contract_id], (err) => {
+      `, ['rejected', approval.contract_table_id || approval.contract_id], (err) => {
         if (err) {
           console.error('更新合同状态失败:', err);
         }
@@ -293,7 +293,7 @@ router.post('/:id/reject', authenticateToken, logOperation('reject', 'approval')
         UPDATE approval_records 
         SET status = ?
         WHERE contract_id = ? AND status = 'pending'
-      `, ['cancelled', approval.contract_id], (err) => {
+      `, ['cancelled', approval.contract_table_id || approval.contract_id], (err) => {
         if (err) {
           console.error('取消其他审批失败:', err);
         }

@@ -13,12 +13,15 @@ const authenticateToken = (req, res, next) => {
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
     if (err) {
-      return res.status(403).json({ error: '令牌无效或已过期' });
+      if (err.name === 'TokenExpiredError') {
+        return res.status(401).json({ error: '登录已过期，请重新登录' });
+      }
+      return res.status(401).json({ error: '令牌无效' });
     }
 
     db.get('SELECT id, username, name, role, department FROM users WHERE id = ?', [user.userId], (err, row) => {
       if (err || !row) {
-        return res.status(403).json({ error: '用户不存在' });
+        return res.status(401).json({ error: '用户不存在' });
       }
       req.user = row;
       next();

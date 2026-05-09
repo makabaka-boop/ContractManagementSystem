@@ -4,12 +4,17 @@ const { authenticateToken, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
 
-router.get('/', authenticateToken, requireRole(['admin']), (req, res) => {
+router.get('/', authenticateToken, (req, res) => {
   const { page = 1, pageSize = 10, user_id, action, target_type, startDate, endDate } = req.query;
   const offset = (page - 1) * pageSize;
   
   let query = 'SELECT * FROM operation_logs WHERE 1=1';
   const params = [];
+  
+  if (req.user.role !== 'admin' && req.user.role !== 'manager') {
+    query += ' AND user_id = ?';
+    params.push(req.user.id);
+  }
   
   if (user_id) {
     query += ' AND user_id = ?';

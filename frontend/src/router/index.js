@@ -1,6 +1,16 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/store'
 
+function isTokenExpired(tokenStr) {
+  if (!tokenStr) return true
+  try {
+    const payload = JSON.parse(atob(tokenStr.split('.')[1]))
+    return payload.exp * 1000 < Date.now()
+  } catch {
+    return true
+  }
+}
+
 const routes = [
   {
     path: '/login',
@@ -99,8 +109,14 @@ router.beforeEach((to, from, next) => {
   document.title = to.meta.title ? `${to.meta.title} - 合同管理系统` : '合同管理系统'
   
   const userStore = useUserStore()
-  
-  if (to.meta.requiresAuth && !userStore.isLoggedIn) {
+  const tokenStr = userStore.token
+  const expired = isTokenExpired(tokenStr)
+
+  if (expired && tokenStr) {
+    userStore.clearAuth()
+  }
+
+  if (to.meta.requiresAuth && (!userStore.isLoggedIn || expired)) {
     next({ name: 'Login', query: { redirect: to.fullPath } })
     return
   }
@@ -110,7 +126,7 @@ router.beforeEach((to, from, next) => {
     return
   }
   
-  if (to.name === 'Login' && userStore.isLoggedIn) {
+  if (to.name === 'Login' && userStore.isLoggedIn && !expired) {
     next({ name: 'Dashboard' })
     return
   }

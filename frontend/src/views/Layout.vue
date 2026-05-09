@@ -88,9 +88,19 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/store'
+
+function isTokenExpired(tokenStr) {
+  if (!tokenStr) return true
+  try {
+    const payload = JSON.parse(atob(tokenStr.split('.')[1]))
+    return payload.exp * 1000 < Date.now()
+  } catch {
+    return true
+  }
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -127,8 +137,20 @@ const handleCommand = (command) => {
   }
 }
 
+const handleVisibilityChange = () => {
+  if (document.visibilityState === 'visible' && isTokenExpired(userStore.token)) {
+    userStore.clearAuth()
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+  }
+}
+
 onMounted(() => {
   userStore.fetchUnreadCount()
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 </script>
 

@@ -79,6 +79,7 @@
       </div>
 
       <el-table
+        ref="tableRef"
         :data="contractList"
         v-loading="loading"
         style="width: 100%"
@@ -194,6 +195,7 @@ const loading = ref(false)
 const contractList = ref([])
 const selectedIds = ref([])
 const selectAll = ref(false)
+const tableRef = ref(null)
 const dateRange = ref([])
 
 const searchForm = reactive({
@@ -249,13 +251,17 @@ const goToEdit = (id) => {
 
 const handleSelectionChange = (selection) => {
   selectedIds.value = selection.map(item => item.id)
+  selectAll.value = contractList.value.length > 0 && selection.length === contractList.value.length
 }
 
 const handleSelectAll = (val) => {
+  if (!tableRef.value) return
   if (val) {
-    selectedIds.value = contractList.value.map(item => item.id)
+    contractList.value.forEach(row => {
+      tableRef.value.toggleRowSelection(row, true)
+    })
   } else {
-    selectedIds.value = []
+    tableRef.value.clearSelection()
   }
 }
 
@@ -275,6 +281,7 @@ const fetchContracts = async () => {
     const result = await contractApi.getList(params)
     contractList.value = result.data
     pagination.total = result.total
+    selectAll.value = false
   } catch (error) {
     console.error('获取合同列表失败:', error)
   } finally {

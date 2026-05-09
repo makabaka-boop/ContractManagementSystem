@@ -84,6 +84,7 @@
               <div class="step-icon" :class="getStepClass(approval.status)">
                 <el-icon v-if="approval.status === 'approved'"><Check /></el-icon>
                 <el-icon v-else-if="approval.status === 'rejected'"><Close /></el-icon>
+                <el-icon v-else-if="approval.status === 'cancelled'"><CircleClose /></el-icon>
                 <el-icon v-else><Clock /></el-icon>
               </div>
               <div class="step-info">
@@ -238,9 +239,12 @@ const groupedApprovals = computed(() => {
     const hasRejected = group.approvers.some(a => a.status === 'rejected')
     const allApproved = group.approvers.every(a => a.status === 'approved')
     const hasPending = group.approvers.some(a => a.status === 'pending')
+    const hasCancelled = group.approvers.some(a => a.status === 'cancelled')
     
     if (hasRejected) {
       group.status = 'rejected'
+    } else if (hasCancelled) {
+      group.status = 'cancelled'
     } else if (allApproved) {
       group.status = 'approved'
     } else if (hasPending) {
@@ -269,12 +273,14 @@ const isExpiringSoon = (endDate) => {
 const getStepClass = (status) => {
   if (status === 'approved') return 'approved'
   if (status === 'rejected') return 'rejected'
+  if (status === 'cancelled') return 'cancelled'
   return 'pending'
 }
 
 const getConnectorClass = (status) => {
   if (status === 'approved') return 'approved'
   if (status === 'rejected') return 'rejected'
+  if (status === 'cancelled') return 'cancelled'
   return 'pending'
 }
 
@@ -407,6 +413,11 @@ onMounted(() => {
   color: #fff;
 }
 
+.step-icon.cancelled {
+  background: #909399;
+  color: #fff;
+}
+
 .step-info {
   display: flex;
   flex-direction: column;
@@ -435,6 +446,10 @@ onMounted(() => {
 
 .step-connector .rejected {
   color: #f56c6c;
+}
+
+.step-connector .cancelled {
+  color: #909399;
 }
 
 .version-content {
