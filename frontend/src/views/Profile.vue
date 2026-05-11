@@ -209,7 +209,6 @@ const fetchRecentLogs = async () => {
   logsLoading.value = true
   try {
     const result = await logApi.getList({
-      userId: userStore.user?.id,
       page: 1,
       pageSize: 20
     })

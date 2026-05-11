@@ -61,7 +61,7 @@
       </el-form>
 
       <div class="table-actions">
-        <el-checkbox v-model="selectAll" @change="handleSelectAll" />
+        <el-checkbox v-model="selectAll" :indeterminate="isIndeterminate" @change="handleSelectAll">全选</el-checkbox>
         <span>已选 {{ selectedIds.length }} 项</span>
         <el-button
           type="primary"
@@ -79,6 +79,7 @@
       </div>
 
       <el-table
+        ref="tableRef"
         :data="contractList"
         v-loading="loading"
         style="width: 100%"
@@ -194,6 +195,8 @@ const loading = ref(false)
 const contractList = ref([])
 const selectedIds = ref([])
 const selectAll = ref(false)
+const isIndeterminate = ref(false)
+const tableRef = ref(null)
 const dateRange = ref([])
 
 const searchForm = reactive({
@@ -249,13 +252,23 @@ const goToEdit = (id) => {
 
 const handleSelectionChange = (selection) => {
   selectedIds.value = selection.map(item => item.id)
+  const totalCount = contractList.value.length
+  const selectedCount = selectedIds.value.length
+  if (selectedCount === 0) {
+    selectAll.value = false
+    isIndeterminate.value = false
+  } else if (selectedCount === totalCount) {
+    selectAll.value = true
+    isIndeterminate.value = false
+  } else {
+    selectAll.value = false
+    isIndeterminate.value = true
+  }
 }
 
 const handleSelectAll = (val) => {
-  if (val) {
-    selectedIds.value = contractList.value.map(item => item.id)
-  } else {
-    selectedIds.value = []
+  if (tableRef.value) {
+    tableRef.value.toggleAllSelection()
   }
 }
 
@@ -275,6 +288,10 @@ const fetchContracts = async () => {
     const result = await contractApi.getList(params)
     contractList.value = result.data
     pagination.total = result.total
+    
+    selectedIds.value = []
+    selectAll.value = false
+    isIndeterminate.value = false
   } catch (error) {
     console.error('获取合同列表失败:', error)
   } finally {

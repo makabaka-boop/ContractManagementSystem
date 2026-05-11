@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '@/router'
+import { useUserStore } from '@/store'
 
 const api = axios.create({
   baseURL: '/api',
@@ -9,6 +10,27 @@ const api = axios.create({
     'Content-Type': 'application/json'
   }
 })
+
+let isRedirecting = false
+
+function handleTokenExpired() {
+  if (isRedirecting) return
+  isRedirecting = true
+
+  const userStore = useUserStore()
+  userStore.clearAuth()
+
+  ElMessage.error('登录已过期，请重新登录')
+
+  const currentPath = router.currentRoute.value.path
+  if (currentPath !== '/login') {
+    router.push({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
+  }
+
+  setTimeout(() => {
+    isRedirecting = false
+  }, 1000)
+}
 
 api.interceptors.request.use(
   (config) => {
@@ -31,10 +53,7 @@ api.interceptors.response.use(
     if (error.response) {
       switch (error.response.status) {
         case 401:
-          localStorage.removeItem('token')
-          localStorage.removeItem('user')
-          ElMessage.error('登录已过期，请重新登录')
-          router.push('/login')
+          handleTokenExpired()
           break
         case 403:
           ElMessage.error('权限不足')
