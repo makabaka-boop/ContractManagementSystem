@@ -281,27 +281,27 @@ router.post('/:id/reject', authenticateToken, logOperation('reject', 'approval')
       }
       
       db.run(`
-        UPDATE contracts SET status = ?, updated_at = CURRENT_TIMESTAMP
+        UPDATE contracts SET status = ?, current_approval_level = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `, ['rejected', approval.contract_id], (err) => {
+      `, ['rejected', 0, approval.contract_id], (err) => {
         if (err) {
           console.error('更新合同状态失败:', err);
         }
-      });
-      
-      db.run(`
-        UPDATE approval_records 
-        SET status = ?
-        WHERE contract_id = ? AND status = 'pending'
-      `, ['cancelled', approval.contract_id], (err) => {
-        if (err) {
-          console.error('取消其他审批失败:', err);
-        }
-      });
-      
-      res.json({ 
-        message: '审批拒绝，合同已退回',
-        status: 'rejected'
+        
+        db.run(`
+          UPDATE approval_records 
+          SET status = ?
+          WHERE contract_id = ? AND status = 'pending'
+        `, ['cancelled', approval.contract_id], (err) => {
+          if (err) {
+            console.error('取消其他审批失败:', err);
+          }
+          
+          res.json({ 
+            message: '审批拒绝，合同已退回',
+            status: 'rejected'
+          });
+        });
       });
     });
   });
